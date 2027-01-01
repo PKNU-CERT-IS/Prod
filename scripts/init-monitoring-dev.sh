@@ -32,6 +32,14 @@ mkdir -p "$dir"
 # 완성된 파일만 한 번에 공개하고 동시 실행 중에는 재발급하지 않는다.
 mkdir "$dir/.init" || fail "초기화가 진행 중이거나 이전 작업이 중단되었습니다."
 trap 'rm -rf "$dir/.init"' EXIT
+grafana_secret="$dir/grafana_admin_password"
+if [[ ! -e "$grafana_secret" && ! -L "$grafana_secret" ]]; then
+    openssl rand -hex 24 > "$dir/.init/grafana_admin_password"
+    mv "$dir/.init/grafana_admin_password" "$grafana_secret"
+fi
+[[ -f "$grafana_secret" && -s "$grafana_secret" && ! -L "$grafana_secret" ]] ||
+    fail "Grafana 초기 관리자 비밀번호 파일을 확인하세요."
+
 if [[ -e "$dir/dev" || -L "$dir/dev" ]]; then
     [[ -d "$dir/dev" && ! -L "$dir/dev" ]] || fail "개발용 인증서 디렉터리를 확인하세요."
     verify "$dir/dev"
