@@ -1,9 +1,20 @@
 # 개발환경용 Docker Compose
-# 사용법: docker-compose -f docker-compose-dev.yml --env-file .env.dev up -d
+# make dev가 먼저 개발용 인증서와 수집 비밀번호를 준비한다.
 
 volumes:
   postgresql-data-dev:
   redis-data-dev:
+  prometheus-data-dev:
+
+secrets:
+  backend.crt:
+    file: ./monitoring/.secrets/dev/backend.crt
+  backend.key:
+    file: ./monitoring/.secrets/dev/backend.key
+  ca.crt:
+    file: ./monitoring/.secrets/dev/ca.crt
+  prometheus_password:
+    file: ./monitoring/.secrets/dev/prometheus_password
 
 services:
   # Spring Boot Backend (개발환경용)
@@ -18,6 +29,10 @@ services:
       - scrape-network
     env_file:
       - ./BE/.env.dev
+    secrets:
+      - backend.crt
+      - backend.key
+      - prometheus_password
     environment:
       # PostgreSQL 연결 설정 (개발 컨테이너용)
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgresql-dev:5432/certis_dev
@@ -26,7 +41,7 @@ services:
       - SPRING_DATA_REDIS_HOST=redis-dev
       - SPRING_DATA_REDIS_PORT=6379
       # 개발 설정
-      - SPRING_PROFILES_ACTIVE=dev
+      - SPRING_PROFILES_ACTIVE=dev,monitoring
       - EMBEDDED_POSTGRES_ENABLED=false # 컨테이너 PostgreSQL 사용
       - EMBEDDED_REDIS_ENABLED=false # 컨테이너 Redis 사용
       - CACHE_TYPE=redis
@@ -56,6 +71,21 @@ services:
       timeout: 5s
       retries: 3
       start_period: 60s
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    # 호스트 소유의 0600 파일을 읽고 이미지의 nobody 그룹으로 데이터 볼륨에 쓴다.
+    user: "${MONITORING_UID:-65534}:65534"
+    networks:
+      - scrape-network
+      - dashboard-network
+    secrets:
+      - ca.crt
+      - prometheus_password
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data-dev:/prometheus
+    restart: unless-stopped
 
   # PostgreSQL Database (개발환경용)
   postgresql-dev:

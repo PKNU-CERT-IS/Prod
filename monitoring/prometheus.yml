@@ -1,0 +1,14 @@
+scrape_configs:
+  - job_name: certis-backend
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    scheme: https
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["backend:9091"]
+    basic_auth:
+      username: prometheus
+      password_file: /run/secrets/prometheus_password
+    tls_config:
+      ca_file: /run/secrets/ca.crt
+      insecure_skip_verify: false

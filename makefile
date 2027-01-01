@@ -25,8 +25,11 @@ db-clean:
 db-fclean:
 	bash -c 'set -a && source $(ENV_DB_FILE) && set +a && docker compose -f $(COMPOSE_DB_FILE) down --rmi all --volumes --remove-orphans'
 	docker system prune --all --volumes --force
-dev:
-	DOCKER_BUILDKIT=1 docker compose -f $(COMPOSE_DEV_FILE) up --build -d
+dev: dev-monitoring-init
+	MONITORING_UID=$$(id -u) DOCKER_BUILDKIT=1 docker compose -f $(COMPOSE_DEV_FILE) up --build -d
+
+dev-monitoring-init:
+	./scripts/init-monitoring-dev.sh
 
 dev-clean:
 	docker compose -f $(COMPOSE_DEV_FILE) down
@@ -40,4 +43,4 @@ re:
 	make all
 
 
-.PHONY: was was-clean was-fclean db db-clean db-fclean dev dev-clean dev-fclean re
+.PHONY: was was-clean was-fclean db db-clean db-fclean dev dev-monitoring-init dev-clean dev-fclean re
