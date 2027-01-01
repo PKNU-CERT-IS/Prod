@@ -13,7 +13,9 @@ services:
       dockerfile: Dockerfile
     container_name: certis-backend-dev
     networks:
-      - cert-is-dev
+      - api-network
+      - database-network
+      - scrape-network
     env_file:
       - ./BE/.env.dev
     environment:
@@ -64,7 +66,7 @@ services:
       - ./db/migration:/docker-entrypoint-initdb.d/migration
       - ./db/dev-data:/docker-entrypoint-initdb.d/dev-data # 개발용 샘플 데이터
     networks:
-      - cert-is-dev
+      - database-network
     environment:
       - POSTGRES_DB=certis_dev
       - POSTGRES_USER=postgres
@@ -95,7 +97,7 @@ services:
     volumes:
       - redis-data-dev:/data
     networks:
-      - cert-is-dev
+      - database-network
     ports:
       - "6379:6379"
     command: >
@@ -117,7 +119,7 @@ services:
     image: dpage/pgadmin4:latest
     container_name: certis-pgadmin-dev
     networks:
-      - cert-is-dev
+      - database-network
     ports:
       - "5050:80"
     volumes:
@@ -137,7 +139,7 @@ services:
     image: rediscommander/redis-commander:latest
     container_name: certis-redis-commander-dev
     networks:
-      - cert-is-dev
+      - database-network
     environment:
       - REDIS_HOSTS=dev:redis-dev:6379
       - HTTP_USER=admin
@@ -149,5 +151,14 @@ services:
     restart: unless-stopped
 
 networks:
-  cert-is-dev:
+  api-network:
+    driver: bridge
+
+  database-network:
+    driver: bridge
+
+  scrape-network:
+    driver: bridge
+
+  dashboard-network:
     driver: bridge
