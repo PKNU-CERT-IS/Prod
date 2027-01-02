@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: CERT-IS
+    type: file
+    folder: CERT-IS
+    allowUiUpdates: false
+    disableDeletion: true
+    options:
+      path: /etc/grafana/dashboards

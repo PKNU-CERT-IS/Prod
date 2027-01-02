@@ -1,9 +1,23 @@
 # 개발환경용 Docker Compose
-# 사용법: docker-compose -f docker-compose-dev.yml --env-file .env.dev up -d
+# make dev가 먼저 개발용 인증서와 수집 비밀번호를 준비한다.
 
 volumes:
   postgresql-data-dev:
   redis-data-dev:
+  prometheus-data-dev:
+  grafana-data-dev:
+
+secrets:
+  backend.crt:
+    file: ./monitoring/.secrets/dev/backend.crt
+  backend.key:
+    file: ./monitoring/.secrets/dev/backend.key
+  ca.crt:
+    file: ./monitoring/.secrets/dev/ca.crt
+  prometheus_password:
+    file: ./monitoring/.secrets/dev/prometheus_password
+  grafana_admin_password:
+    file: ./monitoring/.secrets/grafana_admin_password
 
 services:
   # Spring Boot Backend (개발환경용)
@@ -13,9 +27,15 @@ services:
       dockerfile: Dockerfile
     container_name: certis-backend-dev
     networks:
-      - cert-is-dev
+      - api-network
+      - database-network
+      - scrape-network
     env_file:
       - ./BE/.env.dev
+    secrets:
+      - backend.crt
+      - backend.key
+      - prometheus_password
     environment:
       # PostgreSQL 연결 설정 (개발 컨테이너용)
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgresql-dev:5432/certis_dev
@@ -24,7 +44,7 @@ services:
       - SPRING_DATA_REDIS_HOST=redis-dev
       - SPRING_DATA_REDIS_PORT=6379
       # 개발 설정
-      - SPRING_PROFILES_ACTIVE=dev
+      - SPRING_PROFILES_ACTIVE=dev,monitoring
       - EMBEDDED_POSTGRES_ENABLED=false # 컨테이너 PostgreSQL 사용
       - EMBEDDED_REDIS_ENABLED=false # 컨테이너 Redis 사용
       - CACHE_TYPE=redis
@@ -49,11 +69,47 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD", "curl", "-f", "http://localhost:8080/readyz"]
+      interval: 10s
+      timeout: 5s
       retries: 3
       start_period: 60s
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    # 호스트 소유의 0600 파일을 읽고 이미지의 nobody 그룹으로 데이터 볼륨에 쓴다.
+    user: "${MONITORING_UID:-65534}:65534"
+    networks:
+      - scrape-network
+      - dashboard-network
+    secrets:
+      - ca.crt
+      - prometheus_password
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data-dev:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    user: "${MONITORING_UID:-472}:0"
+    networks:
+      - dashboard-network
+    ports:
+      - "127.0.0.1:3001:3000"
+    secrets:
+      - grafana_admin_password
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/backend.json
+    volumes:
+      - grafana-data-dev:/var/lib/grafana
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    restart: unless-stopped
 
   # PostgreSQL Database (개발환경용)
   postgresql-dev:
@@ -64,7 +120,7 @@ services:
       - ./db/migration:/docker-entrypoint-initdb.d/migration
       - ./db/dev-data:/docker-entrypoint-initdb.d/dev-data # 개발용 샘플 데이터
     networks:
-      - cert-is-dev
+      - database-network
     environment:
       - POSTGRES_DB=certis_dev
       - POSTGRES_USER=postgres
@@ -95,7 +151,7 @@ services:
     volumes:
       - redis-data-dev:/data
     networks:
-      - cert-is-dev
+      - database-network
     ports:
       - "6379:6379"
     command: >
@@ -117,7 +173,7 @@ services:
     image: dpage/pgadmin4:latest
     container_name: certis-pgadmin-dev
     networks:
-      - cert-is-dev
+      - database-network
     ports:
       - "5050:80"
     volumes:
@@ -137,7 +193,7 @@ services:
     image: rediscommander/redis-commander:latest
     container_name: certis-redis-commander-dev
     networks:
-      - cert-is-dev
+      - database-network
     environment:
       - REDIS_HOSTS=dev:redis-dev:6379
       - HTTP_USER=admin
@@ -149,5 +205,14 @@ services:
     restart: unless-stopped
 
 networks:
-  cert-is-dev:
+  api-network:
+    driver: bridge
+
+  database-network:
+    driver: bridge
+
+  scrape-network:
+    driver: bridge
+
+  dashboard-network:
     driver: bridge

@@ -21,3 +21,4 @@ pgadmin-setup/prod/
 .env*
 
 .DS_Store
+/monitoring/.secrets/
